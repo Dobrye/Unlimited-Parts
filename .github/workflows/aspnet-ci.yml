@@ -1,0 +1,53 @@
+name: Unlimited Parts ASP.NET CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  BUILD_CONFIGURATION: Release
+
+jobs:
+  build:
+    name: Build and test ASP.NET
+    runs-on: ${{ fromJSON(github.repository == 'Dobrye/Unlimited-Parts-Lab-CI' && github.event.repository.private && '["self-hosted","Windows","X64","parts-aspnet"]' || '["windows-2025"]') }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Restore NuGet packages
+        run: .\eng\build.ps1 -Step Restore -Configuration $env:BUILD_CONFIGURATION
+
+      - name: Build and package the website
+        run: .\eng\build.ps1 -Step Build -Configuration $env:BUILD_CONFIGURATION
+
+      - name: Run unit tests
+        run: .\eng\build.ps1 -Step Test -Configuration $env:BUILD_CONFIGURATION
+
+      - name: Upload test results
+        if: ${{ !cancelled() && hashFiles('.ci-output/test-results/*.trx') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-results
+          path: .ci-output/test-results/*.trx
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload website files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: parts-unlimited-website
+          path: .ci-output/website/
+          if-no-files-found: error
+          retention-days: 30
